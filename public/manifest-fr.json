@@ -1,0 +1,12 @@
+{
+  "short_name": "WMS",
+  "name": "Système de Gestion des Travailleurs (WMS)",
+  "description": "Solution complète de gestion du personnel.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1e3a8a",
+  "icons": [{"src": "/Workers Management System Shield Logo.png", "sizes": "any", "type": "image/png", "purpose": "any maskable" }],
+  "lang": "fr"
+}

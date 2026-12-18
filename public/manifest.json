@@ -1,0 +1,18 @@
+{
+  "short_name": "WMS",
+  "name": "Workers Management System (WMS)",
+  "description": "Complete workforce management solution.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "lang": "en",
+  "background_color": "#f8fafc",
+  "theme_color": "#1e3a8a",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/Workers Management System Shield Logo.png", "sizes": "1254x1254", "type": "image/png", "purpose": "any" }
+  ]
+}

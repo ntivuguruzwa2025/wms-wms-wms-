@@ -1,0 +1,6 @@
+{
+  "name": "Workers Management System (WMS)",
+  "description": "Complete, secure, professional Workers Management System with Super Admin, Admin, and Capturer roles, attendance, earnings, payments, reports, document import, security monitoring, offline sync, PWA, and Electron support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
