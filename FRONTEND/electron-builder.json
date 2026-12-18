@@ -1,0 +1,30 @@
+{
+  "name": "wms-desktop",
+  "version": "1.0.0",
+  "description": "Workers Management System (WMS) Desktop Application",
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "rw.wms.desktop",
+    "productName": "Workers Management System",
+    "files": ["desktop/**/*", "dist/**/*"],
+    "directories": {
+      "output": "dist-electron"
+    },
+    "win": {
+      "target": ["nsis"],
+      "icon": "public/icon.svg",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Workers Management System"
+    }
+  }
+}
