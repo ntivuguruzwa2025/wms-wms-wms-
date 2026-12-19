@@ -43,7 +43,7 @@ interface WMSContextType {
   recordCapturerAttendance: (capturerId: string, attendanceDate: string, status: 'PRESENT' | 'ABSENT') => RecordAttendanceResult;
   assignTask: (data: { capturerId: string; title: string; description: string; deadline?: string }) => CapturerTask | null;
   updateTaskStatus: (taskId: string, status: TaskStatus) => void;
-  updateWorkerTypeRate: (type: string, rate: number) => void;
+  updateWorkerTypeRate: (type: string, rate: number, oldType?: string) => void;
   confirmPayment: (paymentId: string, amountPaid: number, status: 'Paid' | 'Partially Paid' | 'Not Paid', reference: string, notes: string) => void;
   generateEarningsAndPayments: () => void;
   importDocument: (fileName: string, fileType: string, recordCount: number) => void;
@@ -754,18 +754,24 @@ export const WMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     logActivity('UPDATE_TASK_STATUS', `Task "${task.title}" changed to ${status}`, taskId, 'SUCCESS');
   };
 
-  const updateWorkerTypeRate = (type: string, rate: number) => {
+  const updateWorkerTypeRate = (type: string, rate: number, oldType?: string) => {
     if (!currentUser || !['ADMIN', 'SUPER_ADMIN'].includes(currentUser.role)) return;
     if (!Number.isFinite(rate) || rate <= 0) {
       alert(tr.invalidDailyRate);
       return;
     }
-    const oldRate = workerTypeRates[type];
-    setSettings(prev => ({
-      ...prev,
-      workerTypeRates: { ...DEFAULT_WORKER_TYPE_RATES, ...(prev.workerTypeRates || {}), [type]: rate }
-    }));
-    logActivity('UPDATE_WORKER_TYPE_RATE', `Changed ${type} default daily rate from ${oldRate} to ${rate} RWF`, type, 'SUCCESS');
+    setSettings(prev => {
+      const currentRates = { ...DEFAULT_WORKER_TYPE_RATES, ...(prev.workerTypeRates || {}) };
+      if (oldType && oldType !== type) {
+        delete currentRates[oldType as keyof typeof currentRates];
+      }
+      currentRates[type as keyof typeof currentRates] = rate;
+      return {
+        ...prev,
+        workerTypeRates: currentRates
+      };
+    });
+    logActivity('UPDATE_WORKER_TYPE_RATE', `Updated worker type ${type} rate to ${rate} RWF`, type, 'SUCCESS');
   };
 
   const confirmPayment = (
