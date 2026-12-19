@@ -17,7 +17,7 @@ export default function WorkerManagement() {
   const [editingWorker, setEditingWorker] = useState<any | null>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [availableWorkerTypes, setAvailableWorkerTypes] = useState<string[]>([]);
+  const [availableWorkerTypes, setAvailableWorkerTypes] = useState<{ workerType: string; dailyRate: number }[]>([]);
 
   useEffect(() => {
     fetch('/api/worker-types').then(r => r.json()).then(data => setAvailableWorkerTypes(data.workerTypes || [])).catch(() => setAvailableWorkerTypes([]));
@@ -32,9 +32,10 @@ export default function WorkerManagement() {
   const [dailyPayment, setDailyPayment] = useState('');
 
   useEffect(() => {
-    const rate = workerTypeRates[workerType as keyof typeof workerTypeRates] || 3000;
+    const found = availableWorkerTypes.find(wt => wt.workerType === workerType);
+    const rate = found ? found.dailyRate : (workerTypeRates[workerType as keyof typeof workerTypeRates] || 3000);
     setDailyPayment(String(rate));
-  }, [workerType, workerTypeRates]);
+  }, [workerType, availableWorkerTypes, workerTypeRates]);
 
   // Bulk Import state
   const [bulkFile, setBulkFile] = useState<File | null>(null);
@@ -518,8 +519,7 @@ export default function WorkerManagement() {
                 >
                   <option value="">{t.selectWorkerType || 'Select worker type'}</option>
                   {availableWorkerTypes.map((wt) => {
-                    if (wt === 'NORMAL_WORKER') return null;
-                    return <option key={wt} value={wt}>{wt}</option>;
+                    return <option key={wt.workerType} value={wt.workerType}>{wt.workerType} ({wt.dailyRate} FRW)</option>;
                   })}
                 </select>
               </div>

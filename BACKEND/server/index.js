@@ -125,7 +125,8 @@ const asyncH = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).c
 app.use((req, res, next) => { req.lang = pickLanguage(req); next(); });
 function err(req, res, status, code, message) {
   // Message is localized by code; raw/fallback text is only used for unregistered codes.
-  return res.status(status).json({ error: { code, message: localizedMessage(code, req.lang || 'en', message) } });
+  const msg = localizedMessage(code, req.lang || 'en', message);
+  return res.status(status).json({ success: false, error: { code, message: msg }, message: msg });
 }
 function publicUser(r) {
   if (!r) return null;
@@ -455,6 +456,16 @@ async function assignLocationHandler(req, res) {
   const l = await pool.query('SELECT * FROM locations WHERE id=$1 AND is_active=TRUE', [locationId]);
   if (!l.rows[0]) return err(req,res, 400, 'LOCATION_NOT_FOUND', 'Selected location does not exist');
   const loc = l.rows[0];
+
+  // Enforce One-Location-One-Capturer rule
+  const assignedCheck = await pool.query(
+    "SELECT id, full_name FROM users WHERE assigned_location_id=$1 AND id != $2 AND account_status='Active'",
+    [loc.id, targetId]
+  );
+  if (assignedCheck.rows[0]) {
+    return err(req, res, 409, 'LOCATION_ALREADY_ASSIGNED', `This location is already assigned to active capturer ${assignedCheck.rows[0].full_name}`);
+  }
+
   const { rows } = await pool.query(
     'UPDATE users SET assigned_location_id=$1, assigned_location_name=$2, assigned_location=$2 WHERE id=$3 RETURNING *',
     [loc.id, loc.name, targetId]);
@@ -497,6 +508,16 @@ app.post('/api/users', auth, isAdmin, asyncH(async (req, res) => {
     if (!locationId) return err(req,res, 400, 'LOCATION_REQUIRED', 'Assigned location is required for capturers');
     const l = await pool.query('SELECT * FROM locations WHERE id=$1 AND is_active=TRUE', [locationId]);
     if (!l.rows[0]) return err(req,res, 400, 'LOCATION_NOT_FOUND', 'Selected location does not exist');
+    
+    // Enforce One-Location-One-Capturer rule on creation
+    const assignedCheck = await pool.query(
+      "SELECT id, full_name FROM users WHERE assigned_location_id=$1 AND account_status='Active'",
+      [locationId]
+    );
+    if (assignedCheck.rows[0]) {
+      return err(req, res, 409, 'LOCATION_ALREADY_ASSIGNED', `This location is already assigned to active capturer ${assignedCheck.rows[0].full_name}`);
+    }
+
     loc = l.rows[0];
     capturerRate = validRate(b.dailyRate !== undefined ? b.dailyRate : DEFAULT_CAPTURER_DAILY_RATE);
     if (!capturerRate) return err(req,res, 400, 'VALIDATION', 'Capturer daily payment amount must be a positive number');
@@ -681,6 +702,16 @@ app.post('/api/workers', auth, asyncH(async (req, res) => {
   const t = await pool.query('SELECT * FROM users WHERE id=$1', [targetId]);
   if (!t.rows[0]) return err(req,res, 400, 'VALIDATION', 'Assigned capturer does not exist');
   const target = t.rows[0];
+  if (target.account_status !== 'Active') {
+    return err(req, res, 403, 'ACCOUNT_INACTIVE', 'Capturer account is inactive; worker registration is blocked.');
+  }
+  if (!target.assigned_location_id) {
+    return err(req, res, 400, 'LOCATION_REQUIRED', 'Capturer has no assigned operating location; worker registration is blocked.');
+  }
+  const targetLoc = await pool.query('SELECT * FROM locations WHERE id=$1 AND is_active=TRUE', [target.assigned_location_id]);
+  if (!targetLoc.rows[0]) {
+    return err(req, res, 400, 'LOCATION_NOT_FOUND', 'Assigned location is inactive or does not exist; worker registration is blocked.');
+  }
   const fullName = String(b.fullName || '').trim();
   const phoneNumber = String(b.phoneNumber || '').trim();
   const nationalId = String(b.nationalId || '').trim();

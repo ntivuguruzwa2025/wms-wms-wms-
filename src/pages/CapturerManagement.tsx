@@ -38,6 +38,16 @@ export default function CapturerManagement() {
 
   const capturers = users.filter(u => u.role === 'CAPTURER');
   const activeLocations = locations.filter(l => l.isActive);
+  const assignedLocationIds = new Set(
+    capturers
+      .filter(c => c.accountStatus === 'Active' && c.uid !== editingCapturer?.uid)
+      .map(c => c.assignedLocationId)
+      .filter(Boolean)
+  );
+  const availableLocations = activeLocations.filter(l => !assignedLocationIds.has(l.locationId));
+  const editAvailableLocations = activeLocations.filter(
+    l => !assignedLocationIds.has(l.locationId) || l.locationId === editingCapturer?.assignedLocationId
+  );
 
   // Route is also wrapped in App.tsx; this guards direct access defense-in-depth.
   if (currentUser?.role === 'CAPTURER') return <Navigate to="/dashboard" replace />;
@@ -479,9 +489,9 @@ export default function CapturerManagement() {
                 <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">{t.assignedLocation} *</label>
                 <select required value={assignedLocationId} onChange={e => setAssignedLocationId(e.target.value)} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
                   <option value="">{t.selectLocation}</option>
-                  {activeLocations.map(l => <option key={l.locationId} value={l.locationId}>{l.name}</option>)}
+                  {availableLocations.map(l => <option key={l.locationId} value={l.locationId}>{l.name}</option>)}
                 </select>
-                {activeLocations.length === 0 && (
+                {availableLocations.length === 0 && (
                   <div className="mt-2 p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
                     <p className="text-xs text-amber-800 font-semibold">{t.noLocationsYet}</p>
                     <div className="flex gap-2">
@@ -563,7 +573,7 @@ export default function CapturerManagement() {
                 <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">{t.assignedLocation} *</label>
                 <select required value={editLocationId} onChange={e => setEditLocationId(e.target.value)} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
                   <option value="">{t.selectLocation}</option>
-                  {activeLocations.map(l => <option key={l.locationId} value={l.locationId}>{l.name}</option>)}
+                  {editAvailableLocations.map(l => <option key={l.locationId} value={l.locationId}>{l.name}</option>)}
                 </select>
               </div>
               <div>

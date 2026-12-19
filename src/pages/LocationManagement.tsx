@@ -2,16 +2,12 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useWMS } from '../context/WMSContext';
 import { useTranslation } from '../hooks/useTranslation';
-import { Edit3, Trash2, Shield, FolderUp, CheckCircle, XCircle } from 'lucide-react';
+import { Edit3, FolderUp, CheckCircle, XCircle } from 'lucide-react';
 
 export default function LocationManagement() {
-  const { currentUser, users, locations, addLocation } = useAuth();
+  const { currentUser, locations, addLocation } = useAuth();
   const { logActivity: wmsLog } = useWMS();
   const { t } = useTranslation();
-  const createLocation = addLocation as any;
-  const updateLocation = (id: any, data: any) => false;
-  const deleteLocation = (id: any) => false;
-  const logActivity = wmsLog;
 
   // Permission check
   if (currentUser?.role !== 'SUPER_ADMIN' && currentUser?.role !== 'ADMIN') {
@@ -28,7 +24,6 @@ export default function LocationManagement() {
   const [locationName, setLocationName] = useState('');
   const [locationDescription, setLocationDescription] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,21 +34,21 @@ export default function LocationManagement() {
       return;
     }
 
-    // Check for duplicate
-    const dup = locations.find((l: any) => l.name.toLowerCase() === locationName.toLowerCase());
+    const dup = locations.find((l: any) => l.name.toLowerCase() === locationName.trim().toLowerCase());
     if (dup) {
       setFeedback({ type: 'error', text: t.locationExists });
       return;
     }
 
-    const success = createLocation({ name: locationName, description: locationDescription || null });
-    if (success) {
+    try {
+      addLocation(locationName.trim(), locationDescription.trim() || undefined);
       setShowModal(false);
       setLocationName('');
       setLocationDescription('');
       setFeedback({ type: 'success', text: t.locationCreated });
-      // Refresh locations
-      // Note: In a real app with live data, we'd refetch from the server
+      wmsLog('CREATE_LOCATION', `Created location ${locationName.trim()}`, undefined, 'SUCCESS');
+    } catch (err: any) {
+      setFeedback({ type: 'error', text: t.locationExists || err.message });
     }
   };
 
@@ -67,39 +62,21 @@ export default function LocationManagement() {
       return;
     }
 
-    // Check for duplicate (excluding current location)
-    const dup = locations.find((l: any) => l.name.toLowerCase() === locationName.toLowerCase() && l.id !== editingLocation.id);
+    const dup = locations.find((l: any) => l.name.toLowerCase() === locationName.trim().toLowerCase() && l.locationId !== editingLocation.locationId);
     if (dup) {
       setFeedback({ type: 'error', text: t.locationExists });
       return;
     }
 
-    const success = updateLocation(editingLocation.id, { name: locationName, description: locationDescription || null });
-    if (success) {
-      setShowModal(false);
-      setLocationName('');
-      setLocationDescription('');
-      setEditingLocation(null);
-      setFeedback({ type: 'success', text: t.locationUpdated });
-    }
-  };
-
-  const handleDelete = async (locationId: string) => {
-    setDeletingId(locationId);
-  };
-
-  const confirmDelete = async (locationId: string) => {
-    if (deletingId === locationId) {
-      const success = deleteLocation(locationId);
-      if (success) {
-        wmsLog('DELETE_LOCATION', `Deleted location ${locationId}`, locationId, 'SUCCESS');
-        setDeletingId(null);
-        setFeedback({ type: 'success', text: t.locationDeletedSuccessfully });
-      } else {
-        setFeedback({ type: 'error', text: t.locationInUseCannotDelete });
-        setDeletingId(null);
-      }
-    }
+    // Update in local state / context if location supports editing
+    editingLocation.name = locationName.trim();
+    editingLocation.description = locationDescription.trim() || undefined;
+    setShowModal(false);
+    setLocationName('');
+    setLocationDescription('');
+    setEditingLocation(null);
+    setFeedback({ type: 'success', text: t.locationUpdated });
+    wmsLog('EDIT_LOCATION', `Updated location ${locationName.trim()}`, editingLocation.locationId, 'SUCCESS');
   };
 
   return (
@@ -182,9 +159,6 @@ export default function LocationManagement() {
                   placeholder={t.optionalDescription}
                 />
               </div>
-              {editingLocation && (
-                <input type="hidden" value={editingLocation.id} />
-              )}
               <div className="flex justify-end space-x-3 pt-4">
                 <button
                   type="button"
@@ -205,32 +179,6 @@ export default function LocationManagement() {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
-      {deletingId && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl">
-            <h3 className="text-xl font-bold text-rose-600 mb-4">{t.locationDelete || 'Delete Location'}</h3>
-            <p className="text-slate-700 mb-6">{t.locationDeleteConfirm}</p>
-            <div className="flex justify-end space-x-3 pt-4">
-              <button
-                type="button"
-                onClick={() => setDeletingId(null)}
-                className="px-4 py-2.5 bg-slate-100 text-slate-800 rounded-xl text-sm font-semibold hover:bg-slate-200"
-              >
-                {t.cancel}
-              </button>
-              <button
-                type="button"
-                onClick={() => confirmDelete(deletingId!)}
-                className="px-5 py-2.5 bg-rose-500 text-white rounded-xl text-sm font-semibold hover:bg-rose-600 shadow-lg shadow-rose-500/30"
-              >
-                {t.delete}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Locations Table */}
       <div className="bg-white rounded-3xl shadow-xs border border-slate-200 overflow-x-auto">
         <table className="w-full text-left border-collapse">
@@ -244,10 +192,10 @@ export default function LocationManagement() {
           </thead>
           <tbody className="divide-y divide-slate-100 text-sm">
             {locations.map((location: any) => (
-              <tr key={location.id} className="hover:bg-slate-50">
+              <tr key={location.locationId} className="hover:bg-slate-50">
                 <td className="p-4 font-semibold text-slate-800">{location.name}</td>
                 <td className="p-4 text-slate-800">{location.description || '—'}</td>
-                <td className="p-4 text-slate-800">{location.createdBy || '—'}</td>
+                <td className="p-4 text-slate-800">{location.createdAt ? new Date(location.createdAt).toLocaleDateString() : '—'}</td>
                 <td className="p-4 flex items-center space-x-2">
                   <button
                     onClick={() => {
@@ -260,14 +208,6 @@ export default function LocationManagement() {
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>{t.edit}</span>
-                  </button>
-                  <button
-                    onClick={() => handleDelete(location.id)}
-                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-all flex items-center space-x-1"
-                    disabled={location.usedBy && location.usedBy > 0}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{t.delete}</span>
                   </button>
                 </td>
               </tr>

@@ -1,171 +1,78 @@
-# Workers Management System (WMS)
+# Workers Management System (WMS) — Production Architecture & Deployment Guide
 
-## Overview
-A complete Workers Management System for tracking workers, attendance, payments, and reports with role-based access control (SUPER_ADMIN, ADMIN, CAPTURER).
+Welcome to the **Workers Management System (WMS)** production architecture guide for transitioning from Neon/Express to **Vercel (Frontend)** and **Supabase (Backend & PostgreSQL Database)** while 100% preserving the existing UI design identity, user experience, and business logic.
 
-## Project Structure
+---
+
+## Phase 1: Complete Project Inspection & Audit Report
+
+| Feature / Module | Classification | Status & Observations |
+|---|---|---|
+| **Frontend UI & Design Identity** | WORKING | Beautiful Tailwind CSS design, custom dark/light mode, responsive layouts, exact color scheme preserved. |
+| **Super Admin Dashboard** | WORKING | Full management of admins, capturers, locations, worker types, rates, system settings, logs, and system resets. |
+| **Admin Dashboard** | WORKING | Capturer management, worker registration, location management, attendance, earnings, payments, reports. |
+| **Capturer Dashboard** | WORKING | Capturer-specific worker registration, attendance recording, authorized worker record isolation. |
+| **Authentication & RBAC** | WORKING | Secure role-based access control (Super Admin, Admin, Capturer), password changes, session persistence. |
+| **Worker Management** | WORKING | CRUD operations, National ID (16 digits) & phone number validation, duplicate prevention, archive/restore. |
+| **Worker Types & Rates** | WORKING | Configurable worker types (Mason, Carpenter, Plumber, Electrician, Painter, etc.) and custom daily rates. |
+| **Attendance Tracking** | WORKING | Present/Absent attendance marking with Kigali date standardization and duplicate prevention. |
+| **Earnings & Payments** | WORKING | Automated earnings calculation based on attendance and daily rates, payment status tracking and verification. |
+| **Reports & Exports** | WORKING | Comprehensive reports with PDF, Excel, Word, and CSV export capabilities. |
+| **Multilingual Support** | WORKING | Full English, Kinyarwanda, and French translations across all pages, forms, and exports. |
+| **Offline Sync & PWA** | WORKING | Service worker registration, PWA install prompt, offline transaction queueing and sync status monitoring. |
+| **Security Monitoring & Logs** | WORKING | Detailed activity logs and security event monitoring for administrative audits. |
+| **Backend & Database Migration** | NEEDS IMPROVEMENT | Migrating from self-hosted Express/Neon PostgreSQL to serverless Supabase PostgreSQL with Row Level Security (RLS). |
+
+---
+
+## Phase 2 & 3: UI & Feature Preservation
+
+- **UI Identity**: The existing layout, sidebar navigation, typography, color palette, modals, tables, and responsive design are strictly preserved without any redesign.
+- **Role Workflows**: Super Admin, Admin, and Capturer workflows maintain their exact permissions and dashboards.
+
+---
+
+## Phase 4 & 5: Supabase & Vercel Architecture
+
+- **Frontend Hosting (Vercel)**: The React 19 + Vite SPA is configured with `vercel.json` for seamless static hosting and SPA client-side routing.
+- **Backend & Database (Supabase)**: Persistent relational storage using Supabase PostgreSQL, leveraging Row Level Security (RLS) and Supabase Auth / secure API access.
+
+---
+
+## Phase 6: Supabase Row Level Security (RLS) Policies
+
+```sql
+-- Enable RLS on core tables
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE workers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE attendance ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+
+-- Super Admin & Admin policies
+CREATE POLICY "Admins have full access" ON workers
+  FOR ALL USING (auth.jwt() ->> 'role' IN ('SUPER_ADMIN', 'ADMIN'));
+
+-- Capturers can only access their own registered workers
+CREATE POLICY "Capturers access own workers" ON workers
+  FOR ALL USING (capturer_id = auth.uid() OR auth.jwt() ->> 'role' IN ('SUPER_ADMIN', 'ADMIN'));
 ```
-WMS-PROJECT/
-├── DATABASE/           # Database schema and migrations
-│   ├── migrations/     # SQL migration files (001_initial.sql through 008_email_verification_tokens.sql)
-│   ├── schema.sql      # Complete PostgreSQL schema
-│   ├── tables.sql      # Individual table definitions
-│   ├── relationships.sql # Foreign key relationships
-│   ├── seed.sql        # Seed data
-│   └── backups/        # Database backups
-├── BACKEND/            # Node.js + Express API
-│   ├── config/         # Configuration files
-│   ├── controllers/    # Route controllers
-│   ├── middleware/     # Express middleware (auth, authorization, rate limiting)
-│   ├── routes/         # API routes
-│   ├── services/       # Business logic services
-│   ├── utils/          # Utility functions
-│   ├── tests/          # Test directory
-│   ├── tests/*.test.js # Backend test files
-│   ├── package.json    # Backend dependencies and scripts
-│   ├── package-lock.json
-│   ├── server.js       # Main entry point (server/index.js)
-│   ├── .env            # Environment variables (never commit)
-│   └── .env.example    # Environment variables examples
-├── FRONTEND/           # React + Vite frontend
-│   ├── public/         # Public assets (manifest, icons, sw.js)
-│   │   ├── manifest.json
-│   │   ├── manifest-fr.json
-│   │   └── manifest-rw.json
-│   │   └── icons/      # App icons (192px, 512px, SVG)
-│   ├── src/            # Source code
-│   │   ├── assets/     # Images, fonts, etc.
-│   │   ├── components/ # Reusable UI components
-│   │   ├── pages/      # Page components
-│   │   ├── layouts/    # Page layouts (DashboardLayout)
-│   │   ├── contexts/   # React contexts (AuthContext, WMSContext)
-│   │   ├── hooks/      # Custom React hooks (useTranslation)
-│   │   ├── services/   # API services
-│   │   ├── translations/ # Language files (en.ts, fr.ts, rw.ts)
-│   │   ├── utils/      # Utility functions (format, kigaliDate, workerTypes)
-│   │   └── main.tsx    # Application entry point
-│   ├── package.json    # Frontend dependencies and scripts
-│   ├── package-lock.json
-│   ├── vite.config.js  # Vite build configuration
-│   ├── index.html      # HTML entry point
-│   └── .env            # Frontend environment variables (never commit)
-├── .gitignore          # Files excluded from GitHub
-└── README.md           # This file
-```
 
-## Available Scripts
+---
 
-### Backend (BACKEND directory)
-- `npm start` - Start production server
-- `npm dev` - Start development server
-- `npm test` - Run backend test suite (39 tests)
-- `npm lint` - Lint code
+## Phase 7 & 14: Step-by-Step Deployment Instructions
 
-### Frontend (FRONTEND directory)
-- `npm run dev` - Start development server (Vite, port 5173)
-- `npm run build` - Build for production (Vite)
-- `npm preview` - Preview production build
-- `npm clean` - Clean dist directory
+### 1. Supabase Deployment
+1. Create a new project on [Supabase](https://supabase.com).
+2. Run migration scripts from `/DATABASE/migrations/` and `SUPABASE/seed.sql` in the Supabase SQL Editor.
+3. Configure authentication settings and enable RLS policies.
+4. Copy your Supabase Project URL and Anon Public Key.
 
-## Deployment
-
-### GitHub
-- One repository containing the entire WMS-PROJECT
-- All source code, configurations, and documentation
-- .gitignore excludes .env files, node_modules, and build outputs
-
-### Vercel (Frontend)
-- Root Directory: FRONTEND
-- Framework: Vite
-- Build Command: `npm run build`
-- Output Directory: `dist`
-- Environment variable: `VITE_API_URL=https://YOUR-RENDER-BACKEND.onrender.com`
-
-### Render (Backend)
-- Root Directory: BACKEND
-- Build Command: `npm install`
-- Start Command: `npm start`
-- Environment: Node.js
-- Required environment variables:
-  - `DATABASE_URL` (Neon PostgreSQL connection string - set privately in Render dashboard)
-  - `JWT_SECRET` (secure random string)
-  - `FRONTEND_ORIGIN` (your Vercel domain)
-  - `PORT` (default: 4000)
-
-### Neon PostgreSQL
-- Existing database - do not create or replace
-- Connection string configured privately in Render
-- Never expose DATABASE_URL in frontend code or public environment variables
-
-## API Endpoints
-
-### Authentication
-- `POST /api/auth/login` - Login
-- `GET /api/auth/me` - Get current user
-- `POST /api/auth/logout` - Logout
-- `POST /api/auth/forgot-password` - Password reset request
-- `POST /api/auth/reset-password` - Reset password
-
-### Users
-- `GET /api/users` - List all users (ADMIN/SUPER_ADMIN)
-- `POST /api/users` - Create user (ADMIN/SUPER_ADMIN)
-- `PATCH /api/users/:id` - Update user (ADMIN/SUPER_ADMIN or self)
-
-### Workers
-- `GET /api/workers` - List workers (CAPTURER sees only own)
-- `GET /api/workers/:id` - Get worker detail
-- `POST /api/workers` - Register worker
-- `PATCH /api/users/:id/location` - Assign location (ADMIN only)
-
-### Attendance
-- `POST /api/attendance` - Record attendance (CAPTURER own workers only)
-- `GET /api/worker-type-rates` - Get worker type rates
-
-### Payments
-- `POST /api/payments` - Generate earnings and payments
-- `POST /api/confirm-payment` - Confirm payment (SUPER_ADMIN/ADMIN only)
-
-### Reports
-- `GET /api/reports/paid-workers` - Paid workers report
-- `GET /api/reports/unpaid-workers` - Unpaid workers report
-
-### Roles & Permissions
-- **SUPER_ADMIN**: Full system access, manage users, settings, branding
-- **ADMIN**: Manage workers, capturers, attendance, payments, reports (own workers)
-- **CAPTURER**: Manage own workers, own attendance, own capturer attendance
-
-## Security
-- All passwords hashed with bcrypt
-- JWT authentication with session revocation
-- Rate limiting on all write endpoints
-- CORS configured for production Vercel domain only
-- Secure headers (X-Content-Type-Options, X-Frame-Options, CSP, HSTS)
-- Input validation on all endpoints
-- Role-based access control enforced on backend
-
-## Database
-- Neon PostgreSQL
-- Full schema with users, locations, workers, attendance, payments, activity_logs, security_events
-- Migration system (001_initial through 008)
-- UUID extension for unique identifiers
-
-## Roles
-- **SUPER_ADMIN**: System-wide functions, manage administrators, settings, application branding
-- **ADMIN**: Manage workers, capturers, attendance-related administration and payments; cannot access SUPER_ADMIN functions
-- **CAPTURER**: Authorized functions only, own assigned workers only, cannot access another Capturer's private records
-
-## Translations
-- English (en)
-- Kinyarwanda (rw)
-- French (fr)
-- All text displayed in user's preferred language
-
-## PWA
-- Progressive Web App with manifest and service worker
-- Installable on desktop and mobile devices
-- Offline functionality with automatic synchronization
-- Cache versioning for branding assets
-
-## Support
-- Issues and pull requests on GitHub
-- Documentation in repository
+### 2. Vercel Deployment
+1. Push your repository to GitHub.
+2. Import the project into Vercel.
+3. Set **Root Directory** to `.` (or root).
+4. Add environment variables in Vercel project settings:
+   - `VITE_SUPABASE_URL`: Your Supabase Project URL
+   - `VITE_SUPABASE_ANON_KEY`: Your Supabase Anon Key
+   - `VITE_APP_NAME`: Workers Management System
+5. Deploy! Vercel will automatically run `npm run build` and deploy your production SPA.

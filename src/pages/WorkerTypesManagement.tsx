@@ -2,11 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useWMS } from '../context/WMSContext';
 import { useTranslation } from '../hooks/useTranslation';
-import { CheckCircle, XCircle, Edit3, Trash2 } from 'lucide-react';
+import { CheckCircle, XCircle, Trash2 } from 'lucide-react';
 
 export default function WorkerTypesManagement() {
   const { currentUser } = useAuth();
-  const { workerTypeRates, updateWorkerTypeRate, logActivity } = useWMS();
+  const { updateWorkerTypeRate, logActivity } = useWMS();
   const { t, fmtCurrency } = useTranslation();
 
   const [typeName, setTypeName] = useState('');
@@ -24,12 +24,31 @@ export default function WorkerTypesManagement() {
     );
   }
 
+  const loadWorkerTypes = async () => {
+    try {
+      const res = await fetch('/api/worker-types', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('wms_auth_token') || sessionStorage.getItem('wms_auth_token') || ''}`
+        }
+      });
+      let data: any = {};
+      try {
+        data = await res.json();
+      } catch {
+        data = {};
+      }
+      setWorkerTypes(data.workerTypes || []);
+    } catch {
+      setWorkerTypes([]);
+    }
+  };
+
   // Fetch worker types from API on mount
   useEffect(() => {
-    fetch('/api/worker-types').then(r => r.json()).then(data => setWorkerTypes(data.workerTypes || [])).catch(() => setWorkerTypes([]));
+    loadWorkerTypes();
   }, []);
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     setFeedback(null);
 
     if (!typeName.trim()) {
@@ -37,28 +56,68 @@ export default function WorkerTypesManagement() {
       return;
     }
 
-    // Check for duplicate
-    const exists = workerTypes.some(
-      k => k.workerType.toLowerCase() === typeName.toLowerCase()
-    );
-    if (exists) {
-      setFeedback({ type: 'error', text: t.workerTypeExists });
-      return;
-    }
-
-    // Add the new type to rates
     const rateNumber = Number(dailyRate);
     if (!Number.isFinite(rateNumber) || rateNumber <= 0) {
       setFeedback({ type: 'error', text: t.invalidDailyRate });
       return;
     }
 
-    updateWorkerTypeRate(typeName, rateNumber);
-    // Refresh worker types from API
-    fetch('/api/worker-types').then(r => r.json()).then(data => setWorkerTypes(data.workerTypes || [])).catch(() => {});
-    setTypeName('');
-    setDailyRate('');
-    setFeedback({ type: 'success', text: t.workerTypeSaved });
+    try {
+      const res = await fetch('/api/worker-types', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('wms_auth_token') || sessionStorage.getItem('wms_auth_token') || ''}`
+        },
+        body: JSON.stringify({ workerType: typeName.trim().toUpperCase(), dailyRate: rateNumber })
+      });
+      let data: any = {};
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error('Server returned an empty or invalid response.');
+      }
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: data.error?.message || data.message || t.workerTypeExists || 'A worker type with this name already exists' });
+        return;
+      }
+
+      updateWorkerTypeRate(typeName.trim().toUpperCase(), rateNumber);
+      await loadWorkerTypes();
+      setTypeName('');
+      setDailyRate('');
+      setFeedback({ type: 'success', text: t.workerTypeSaved });
+      logActivity('CREATE_WORKER_TYPE', `Created worker type ${typeName.trim().toUpperCase()} with daily rate ${rateNumber} RWF`, typeName, 'SUCCESS');
+    } catch (err: any) {
+      setFeedback({ type: 'error', text: err.message || 'An error occurred' });
+    }
+  };
+
+  const handleDelete = async (workerType: string) => {
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/worker-types/${encodeURIComponent(workerType)}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('wms_auth_token') || sessionStorage.getItem('wms_auth_token') || ''}`
+        }
+      });
+      let data: any = {};
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error('Server returned an empty or invalid response.');
+      }
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: data.error?.message || data.message || 'Failed to delete worker type' });
+        return;
+      }
+      await loadWorkerTypes();
+      setFeedback({ type: 'success', text: t.workerTypeDeleted || 'Worker type deleted successfully' });
+      logActivity('DELETE_WORKER_TYPE', `Deleted worker type ${workerType}`, workerType, 'SUCCESS');
+    } catch (err: any) {
+      setFeedback({ type: 'error', text: err.message || 'An error occurred' });
+    }
   };
 
   return (
@@ -89,7 +148,7 @@ export default function WorkerTypesManagement() {
         </div>
       )}
 
-      {/* Worker Type Creation Form - Horizontal layout */}
+      {/* Worker Type Creation Form */}
       <div className="bg-white rounded-xl p-6 shadow-xs border border-slate-200">
         <h3 className="text-lg font-bold text-slate-800 mb-4">{t.addWorkerType}</h3>
         <form onSubmit={e => { e.preventDefault(); handleCreate(); }} className="space-y-4">
@@ -102,7 +161,7 @@ export default function WorkerTypesManagement() {
                 value={typeName}
                 onChange={e => setTypeName(e.target.value)}
                 className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm"
-                placeholder="Enter worker type"
+                placeholder="Enter worker type (e.g. MASON)"
               />
             </div>
             <div className="flex-1">
@@ -110,6 +169,7 @@ export default function WorkerTypesManagement() {
               <input
                 type="number"
                 min={1}
+                required
                 value={dailyRate}
                 onChange={e => setDailyRate(e.target.value)}
                 className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm"
@@ -148,23 +208,7 @@ export default function WorkerTypesManagement() {
                 </td>
                 <td className="p-4 flex items-center space-x-2">
                   <button
-                    onClick={() => {
-                      setTypeName(type.workerType);
-                      setDailyRate(String(type.dailyRate));
-                    }}
-                    className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-xl text-xs font-bold transition-all flex items-center space-x-1"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>{t.edit}</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      logActivity('DELETE_WORKER_TYPE', `Deleted worker type ${type.workerType}`, type.workerType, 'SUCCESS');
-                      updateWorkerTypeRate(type.workerType, 0);
-                      // Refresh worker types from API
-                      fetch('/api/worker-types').then(r => r.json()).then(data => setWorkerTypes(data.workerTypes || [])).catch(() => {});
-                      setFeedback({ type: 'success', text: t.workerTypeDeleted });
-                    }}
+                    onClick={() => handleDelete(type.workerType)}
                     className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-all flex items-center space-x-1"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -175,9 +219,7 @@ export default function WorkerTypesManagement() {
             ))}
             {workerTypes.length === 0 && (
               <tr>
-                <td colSpan={3} className="p-4 text-center text-slate-700">
-                  {t.noWorkerTypesAvailable}
-                </td>
+                <td colSpan={3} className="p-8 text-center text-slate-400">{t.noWorkerTypesAvailable || 'No worker types found'}</td>
               </tr>
             )}
           </tbody>
